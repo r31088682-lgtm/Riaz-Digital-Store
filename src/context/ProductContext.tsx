@@ -1,46 +1,96 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { collection, onSnapshot, doc, setDoc, deleteDoc, getDocs } from 'firebase/firestore';
+import { db } from '../firebase';
 import { Product } from '../types';
 import { products as initialProducts } from '../data';
 
 interface ProductContextType {
   products: Product[];
-  addProduct: (product: Omit<Product, 'id' | 'rating' | 'reviewCount'>) => void;
-  deleteProduct: (id: string) => void;
+  addProduct: (product: Omit<Product, 'id' | 'rating' | 'reviewCount'>) => Promise<void>;
+  deleteProduct: (id: string) => Promise<void>;
 }
 
 const ProductContext = createContext<ProductContextType | undefined>(undefined);
 
 export function ProductProvider({ children }: { children: React.ReactNode }) {
-  const [products, setProducts] = useState<Product[]>(() => {
-    try {
-      const saved = localStorage.getItem('riaz_products');
-      return saved ? JSON.parse(saved) : initialProducts;
-    } catch {
-      return initialProducts;
-    }
-  });
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    localStorage.setItem('riaz_products', JSON.stringify(products));
-  }, [products]);
+    // Seed initial products if Firetore is empty (only checking once on mount)
+    const seedIfEmpty = async () => {
+      try {
+        const querySnapshot = await getDocs(collection(db, 'products'));
+        if (querySnapshot.empty) {
+          // Add initial products
+          for (const prod of initialProducts) {
+             const docRef = doc(db, 'products', prod.id);
+             await setDoc(docRef, prod);
+          }
+        }
+      } catch (err) {
+        console.error('Error seeding products:', err);
+      }
+    };
 
-  const addProduct = (newProductData: Omit<Product, 'id' | 'rating' | 'reviewCount'>) => {
+    seedIfEmpty();
+
+    const unsubscribe = onSnapshot(collection(db, 'products'), (snapshot) => {
+      const prods: Product[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        prods.push({
+          id: docSnap.id,
+          title: data.title,
+          description: data.description,
+          price: data.price,
+          image: data.image,
+          rating: data.rating,
+          reviewCount: data.reviewCount,
+          features: data.features || [],
+        } as Product);
+      });
+      // Sort to show newest first for any dynamically added products
+      // (a bit hacky since we use timestamps in ID currently)
+      prods.sort((a, b) => b.id.localeCompare(a.id));
+      setProducts(prods);
+      setLoading(false);
+    }, (error) => {
+      console.error('Error fetching products:', error);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const addProduct = async (newProductData: Omit<Product, 'id' | 'rating' | 'reviewCount'>) => {
+    const id = `p_${Date.now()}`;
     const newProduct: Product = {
       ...newProductData,
-      id: `p_${Date.now()}`,
+      id,
       rating: 0,
       reviewCount: 0
     };
-    setProducts((prev) => [newProduct, ...prev]);
+    try {
+      await setDoc(doc(db, 'products', id), newProduct);
+    } catch (err) {
+      console.error('Error adding product:', err);
+      throw err;
+    }
   };
 
-  const deleteProduct = (id: string) => {
-    setProducts((prev) => prev.filter(p => p.id !== id));
+  const deleteProduct = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'products', id));
+    } catch (err) {
+      console.error('Error deleting product:', err);
+      throw err;
+    }
   };
 
   return (
     <ProductContext.Provider value={{ products, addProduct, deleteProduct }}>
-      {children}
+      {!loading && children}
     </ProductContext.Provider>
   );
 }

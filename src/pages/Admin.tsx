@@ -49,27 +49,64 @@ export function Admin() {
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => {
-        setFormData({ ...formData, image: reader.result as string });
+        // Create an image element to resize
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+          const max_size = 800; // max width or height
+
+          if (width > height) {
+            if (width > max_size) {
+              height *= max_size / width;
+              width = max_size;
+            }
+          } else {
+            if (height > max_size) {
+              width *= max_size / height;
+              height = max_size;
+            }
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx?.drawImage(img, 0, 0, width, height);
+          
+          // Compress to JPEG with 0.7 quality
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+          setFormData({ ...formData, image: dataUrl });
+        };
+        img.src = reader.result as string;
       };
       reader.readAsDataURL(file);
     }
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setIsAdding(false); // Can disable form while submitting instead, but setting this false closes it fast.
     
+    // Fallback image if empty
+    const finalImage = formData.image || 'https://images.unsplash.com/photo-1618761714954-0b8cd0026356?auto=format&fit=crop&q=80&w=1000';
+
     const featureList = formData.features.split(',').map(f => f.trim()).filter(f => f);
 
-    addProduct({
-      title: formData.title,
-      description: formData.description,
-      price: parseFloat(formData.price),
-      image: formData.image || 'https://images.unsplash.com/photo-1618761714954-0b8cd0026356?auto=format&fit=crop&q=80&w=1000',
-      features: featureList
-    });
-
-    setFormData({ title: '', description: '', price: '', image: '', features: '' });
-    setIsAdding(false);
+    try {
+      await addProduct({
+        title: formData.title,
+        description: formData.description,
+        price: parseFloat(formData.price),
+        image: finalImage,
+        features: featureList
+      });
+      setFormData({ title: '', description: '', price: '', image: '', features: '' });
+    } catch (err) {
+      console.error("Failed to add product", err);
+      // Re-show form if failed?
+      setIsAdding(true);
+    }
   };
 
   if (!isAuthenticated) {
