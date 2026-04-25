@@ -44,6 +44,17 @@ export function Admin() {
     features: ''
   });
 
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setFormData({ ...formData, image: reader.result as string });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     
@@ -168,14 +179,19 @@ export function Admin() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2">Asset URL (Cover Image)</label>
+                <label className="block text-xs font-semibold uppercase tracking-widest text-gray-400 mb-2">Cover Image</label>
                 <input
-                  type="url"
-                  value={formData.image}
-                  onChange={e => setFormData({...formData, image: e.target.value})}
-                  className="w-full rounded-xl border border-white/10 bg-[#050505] text-white px-5 py-4 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all font-mono text-sm"
-                  placeholder="https://..."
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageChange}
+                  className="w-full rounded-xl border border-white/10 bg-[#050505] text-white px-5 py-3 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-indigo-500/10 file:text-indigo-400 hover:file:bg-indigo-500/20"
                 />
+                {formData.image && (
+                  <div className="mt-4 flex items-center gap-4">
+                    <img src={formData.image} alt="Preview" className="h-16 w-16 rounded-xl object-cover border border-white/10" />
+                    <button type="button" onClick={() => setFormData({ ...formData, image: '' })} className="text-xs text-red-400 hover:text-red-300 transition-colors uppercase tracking-widest font-bold">Remove</button>
+                  </div>
+                )}
               </div>
 
               <div className="sm:col-span-2">
